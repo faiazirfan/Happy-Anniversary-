@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Our Journey ❤️</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: fixed; top: 20px; left: 20px; background: rgba(255, 255, 255, 0.9); padding: 10px 20px; border-radius: 30px; color: #ff4081; font-weight: bold; border: 3px solid #ff4081; z-index: 10; }
+        #story-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); display: none;
+            flex-direction: column; align-items: center; justify-content: flex-start;
+            color: white; text-align: center; padding: 20px; z-index: 100;
+            overflow-y: auto;
+        }
+        #story-img { width: auto; max-width: 85%; max-height: 50vh; border: 4px solid white; border-radius: 15px; margin-top: 20px; margin-bottom: 15px; object-fit: contain; }
+        #story-text { font-size: 1.3rem; margin-bottom: 20px; max-width: 500px; color: #fff; padding: 0 10px; line-height: 1.4; }
+        #controls { position: fixed; bottom: 30px; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; box-sizing: border-box; z-index: 10; pointer-events: none; }
+        .btn { width: 70px; height: 70px; background: rgba(255,255,255,0.25); backdrop-filter: blur(10px); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2rem; border: 2px solid white; pointer-events: auto; }
+        button#action-btn { padding: 15px 50px; font-size: 1.2rem; cursor: pointer; border-radius: 35px; border: none; background: linear-gradient(45deg, #ff4081, #ff80ab); color: white; font-weight: bold; margin-bottom: 30px; }
+    </style>
+</head>
+<body>
+
+<div id="ui">MEMORY: <span id="lvl">1</span> / 23</div>
+
+<div id="story-overlay">
+    <img id="story-img" src="" alt="Memory">
+    <div id="story-text"></div>
+    <button id="action-btn" onclick="nextLevel()">Continue ❤️</button>
+</div>
+
+<div id="controls">
+    <div style="display:flex; gap: 20px;">
+        <div class="btn" id="lBtn">⬅️</div>
+        <div class="btn" id="rBtn">➡️</div>
+    </div>
+    <div class="btn" id="jBtn">⬆️</div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const playerImg = new Image(); playerImg.src = 'her_cutout.png';
+const messages = [
+    "Kireh Safa Kabir", "I loveddd this pic of yours", "Our first date where you ditched me 💔",
+    "Cute", "Model chilam amra", "First date where I accidentally called you something else",
+    "Babu", "Imagine we got serious about modelling", "First chaandraat, and probably the only one",
+    "I miss this kid", "You have unlocked second visit to IBA", "Second hand embarrassment hala",
+    "👅", "Open privately", "Munira Jitandrolal Benarjee", "Ei balloon koi rakhsen?",
+    "Level 17- Instant boner for me", "Once you reach this level, send me a pic of your teeth",
+    "Miss you", "Kireh model", "Imagine pasher building theke keo zoom kore amader ke viral kore dito",
+    "Last pic of us in my car", "Last pic of us in 2025, hopefully next ta ei summer e tulte pabo"
+];
+
+let curLevel = 0, paused = false, hearts = [];
+let cameraX = 0;
+const p = { x: 80, y: 0, w: 50, h: 80, dy: 0, speed: 7, jump: -19, grounded: false };
+let platforms = [], goal = { x: 0, y: 0, w: 60, h: 60 };
+
+const themes = [
+    { skyTop: "#a1c4fd", skyBot: "#c2e9fb", plat: "#f48fb1", top: "#ad1457" },
+    { skyTop: "#ff9a9e", skyBot: "#fecfef", plat: "#ce93d8", top: "#6a1b9a" },
+    { skyTop: "#0f0c29", skyBot: "#302b63", plat: "#81d4fa", top: "#01579b" },
+    { skyTop: "#ee9ca7", skyBot: "#ffdde1", plat: "#f06292", top: "#880e4f" }
+];
+
+function initHearts() {
+    hearts = [];
+    for(let i=0; i<40; i++) {
+        hearts.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, size: Math.random() * 10 + 10, speed: Math.random() * 1.5 + 0.5, opacity: Math.random() * 0.5 + 0.2 });
+    }
+}
+
+function setupLevel() {
+    document.getElementById('lvl').innerText = curLevel + 1;
+    p.x = 80; p.y = canvas.height - 200; p.dy = 0; cameraX = 0;
+    
+    platforms = [{ x: 0, y: canvas.height - 70, w: 350, h: 70 }];
+    let currentX = 320;
+    let lastY = canvas.height - 70;
+    
+    // Pick a style: 0 = Staircase, 1 = Flat Leaps, 2 = Zig-Zag
+    let levelStyle = Math.floor(Math.random() * 3);
+
+    for(let i=0; i<6; i++) {
+        let gap, width, newY;
+
+        if (levelStyle === 0) { // Staircase (Going Up)
+            gap = 100 + Math.random() * 50;
+            width = 150 + Math.random() * 50;
+            newY = lastY - (50 + Math.random() * 60);
+        } else if (levelStyle === 1) { // Flat Leaps (Speed test)
+            gap = 140 + Math.random() * 80;
+            width = 120 + Math.random() * 60;
+            newY = lastY + (Math.random() * 40 - 20);
+        } else { // Zig-Zag (Up and Down)
+            gap = 120 + Math.random() * 60;
+            width = 140 + Math.random() * 60;
+            newY = (i % 2 === 0) ? lastY - 100 : lastY + 100;
+        }
+
+        // Keep within screen bounds
+        if (newY < 200) newY = 250;
+        if (newY > canvas.height - 120) newY = canvas.height - 150;
+
+        platforms.push({ x: currentX + gap, y: newY, w: width, h: 30 });
+        currentX += gap + width;
+        lastY = newY;
+    }
+
+    let finalPlat = platforms[platforms.length - 1];
+    goal.x = finalPlat.x + (finalPlat.w / 2) - 30;
+    goal.y = finalPlat.y - 85;
+}
+
+const keys = {};
+window.onkeydown = e => keys[e.code] = true;
+window.onkeyup = e => keys[e.code] = false;
+const bind = (id, k) => {
+    const el = document.getElementById(id);
+    el.ontouchstart = e => { e.preventDefault(); keys[k] = true; };
+    el.ontouchend = e => { e.preventDefault(); keys[k] = false; };
+};
+bind('lBtn', 'ArrowLeft'); bind('rBtn', 'ArrowRight'); bind('jBtn', 'ArrowUp');
+
+function update() {
+    if (!paused) {
+        if (keys.ArrowLeft) p.x -= p.speed;
+        if (keys.ArrowRight) p.x += p.speed;
+        if (keys.ArrowUp && p.grounded) { p.dy = p.jump; p.grounded = false; }
+        p.dy += 0.9; p.y += p.dy; p.grounded = false;
+        platforms.forEach(plat => {
+            if (p.x < plat.x + plat.w && p.x + p.w > plat.x && p.y + p.h > plat.y && p.y + p.h < plat.y + 25 && p.dy >= 0) {
+                p.dy = 0; p.grounded = true; p.y = plat.y - p.h;
+            }
+        });
+        let targetCameraX = p.x - canvas.width / 3;
+        cameraX += (targetCameraX - cameraX) * 0.1;
+        if(cameraX < 0) cameraX = 0;
+        if (p.y > canvas.height + 100) { p.x = 80; p.y = canvas.height - 250; cameraX = 0; p.dy = 0; }
+        if (p.x < goal.x + goal.w && p.x + p.w > goal.x && p.y < goal.y + goal.h && p.y + p.h > goal.y) win();
+        if (p.x < 0) p.x = 0;
+        hearts.forEach(h => { h.y += h.speed; if(h.y > canvas.height) h.y = -20; });
+    }
+    draw();
+    requestAnimationFrame(update);
+}
+
+function draw() {
+    const themeIndex = Math.min(Math.floor(curLevel / 6), themes.length - 1);
+    const theme = themes[themeIndex];
+    let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, theme.skyTop); grad.addColorStop(1, theme.skyBot);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "22px Arial";
+    hearts.forEach(h => { ctx.globalAlpha = h.opacity; ctx.fillText(themeIndex === 2 ? "✨" : "❤️", h.x, h.y); });
+    ctx.globalAlpha = 1.0;
+    ctx.save();
+    ctx.translate(-cameraX, 0); 
+    platforms.forEach(pl => {
+        ctx.fillStyle = theme.plat; ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 12); ctx.fill();
+        ctx.fillStyle = theme.top; ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 6, [12, 12, 0, 0]); ctx.fill();
+    });
+    ctx.font = "60px Arial";
+    ctx.fillText("🎁", goal.x, goal.y + 55);
+    if (playerImg.complete) ctx.drawImage(playerImg, p.x, p.y, p.w, p.h);
+    else { ctx.fillStyle = "#ff4081"; ctx.fillRect(p.x, p.y, p.w, p.h); }
+    ctx.restore();
+}
+
+function win() {
+    paused = true;
+    const overlay = document.getElementById('story-overlay');
+    document.getElementById('story-img').src = (curLevel + 1) + ".jpg";
+    document.getElementById('story-text').innerText = messages[curLevel];
+    overlay.style.display = 'flex';
+    overlay.scrollTop = 0;
+}
+
+function nextLevel() {
+    curLevel++;
+    if (curLevel >= 23) curLevel = 0;
+    document.getElementById('story-overlay').style.display = 'none';
+    setupLevel(); paused = false;
+}
+
+window.onresize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; setupLevel(); };
+initHearts(); setupLevel(); update();
+</script>
+</body>
+</html>
